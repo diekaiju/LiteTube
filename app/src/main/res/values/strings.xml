@@ -909,4 +909,6 @@
     <string name="api23_requirement_dialog_blogpost">Blogpost</string>
     <string name="youtube_web">YouTube Web</string>
     <string name="refresh">Refresh</string>
+    <string name="enable_sponsorblock_title">SponsorBlock</string>
+    <string name="enable_sponsorblock_summary">Automatically skip sponsored segments, intros, and outros in YouTube videos</string>
 </resources>

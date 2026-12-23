@@ -58,6 +58,7 @@ import android.media.AudioManager;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.util.Log;
 import android.view.LayoutInflater;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -89,6 +90,7 @@ import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.UserAction;
 import org.schabi.newpipe.extractor.Image;
+import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.StreamType;
@@ -102,6 +104,7 @@ import org.schabi.newpipe.player.helper.CustomRenderersFactory;
 import org.schabi.newpipe.player.helper.LoadController;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
 import org.schabi.newpipe.player.helper.PlayerHelper;
+import org.schabi.newpipe.player.helper.SponsorBlockHelper;
 import org.schabi.newpipe.player.mediaitem.MediaItemTag;
 import org.schabi.newpipe.player.mediasession.MediaSessionPlayerUi;
 import org.schabi.newpipe.player.notification.NotificationPlayerUi;
@@ -259,6 +262,12 @@ public final class Player implements PlaybackListener, Listener {
     private final CompositeDisposable databaseUpdateDisposable = new CompositeDisposable();
     @NonNull
     private final CompositeDisposable streamItemDisposable = new CompositeDisposable();
+    @NonNull
+    private final SerialDisposable sponsorBlockDisposable = new SerialDisposable();
+    @NonNull
+    private List<SponsorBlockHelper.Segment> sponsorBlockSegments = List.of();
+    @Nullable
+    private String sponsorBlockVideoId;
 
     /*//////////////////////////////////////////////////////////////////////////
     // Utils
@@ -709,6 +718,7 @@ public final class Player implements PlaybackListener, Listener {
         databaseUpdateDisposable.clear();
         progressUpdateDisposable.set(null);
         streamItemDisposable.clear();
+        sponsorBlockDisposable.set(null);
 
         UIs.destroyAll(Object.class); // destroy every UI: obviously every UI extends Object
     }
@@ -1041,7 +1051,19 @@ public final class Player implements PlaybackListener, Listener {
                 .subscribe(ignored -> {
                     triggerProgressUpdate();
                     if (isPlaying()) {
-                        saveStreamProgressState(simpleExoPlayer.getCurrentPosition());
+                        final long posMs = simpleExoPlayer.getCurrentPosition();
+                        saveStreamProgressState(posMs);
+                        if (isSponsorBlockEnabled()) {
+                            final SponsorBlockHelper.Segment segment =
+                                    SponsorBlockHelper.findSegmentToSkip(
+                                            sponsorBlockSegments, posMs);
+                            if (segment != null) {
+                                seekTo(segment.endMs);
+                                Toast.makeText(context,
+                                        "Skipped " + segment.getDisplayLabel(),
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        }
                     }
                 }, error -> Log.e(TAG, "Progress update failure: ", error));
     }
@@ -1929,10 +1951,46 @@ public final class Player implements PlaybackListener, Listener {
 
         loadCurrentThumbnail(info.getThumbnails());
         registerStreamViewed();
+        loadSponsorBlockSegments(info);
 
         notifyMetadataUpdateToListeners();
         notifyAudioTrackUpdateToListeners();
         UIs.call(playerUi -> playerUi.onMetadataChanged(info));
+    }
+
+    private boolean isSponsorBlockEnabled() {
+        return prefs.getBoolean(
+                context.getString(R.string.enable_sponsorblock_key), false);
+    }
+
+    private void loadSponsorBlockSegments(@NonNull final StreamInfo info) {
+        sponsorBlockSegments = List.of();
+        sponsorBlockVideoId = null;
+        sponsorBlockDisposable.set(null);
+
+        if (!isSponsorBlockEnabled()) {
+            return;
+        }
+
+        final boolean isYouTube = info.getServiceId() == ServiceList.YouTube.getServiceId();
+        final boolean isSeekableStream = info.getStreamType() == StreamType.VIDEO_STREAM
+                || info.getStreamType() == StreamType.AUDIO_STREAM;
+        if (!isYouTube || !isSeekableStream) {
+            return;
+        }
+
+        final String videoId = info.getId();
+        if (videoId == null || videoId.isEmpty()) {
+            return;
+        }
+        sponsorBlockVideoId = videoId;
+        sponsorBlockDisposable.set(SponsorBlockHelper.fetchSegments(videoId)
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(segments -> {
+                    if (videoId.equals(sponsorBlockVideoId)) {
+                        sponsorBlockSegments = segments;
+                    }
+                }, error -> Log.w(TAG, "SponsorBlock load failed", error)));
     }
 
     @NonNull

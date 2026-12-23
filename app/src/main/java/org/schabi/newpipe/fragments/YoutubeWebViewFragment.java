@@ -29,6 +29,7 @@ import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.StreamingService;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.info_list.dialog.InfoItemDialog;
+import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 
 public class YoutubeWebViewFragment extends BaseFragment implements BackPressable {
@@ -199,8 +200,9 @@ public class YoutubeWebViewFragment extends BaseFragment implements BackPressabl
 
                         String finalUrl = url;
                         if (url.contains("youtube.com") || url.contains("youtu.be")) {
-                            finalUrl = url.replace("m.youtube.com", "www.youtube.com")
-                                    .replace("mobile.youtube.com", "www.youtube.com");
+                            finalUrl = ExtractorHelper.cleanYoutubeWatchUrl(
+                                    url.replace("m.youtube.com", "www.youtube.com")
+                                            .replace("mobile.youtube.com", "www.youtube.com"));
                         }
 
                         final StreamingService service = NewPipe.getServiceByUrl(finalUrl);
@@ -210,7 +212,9 @@ public class YoutubeWebViewFragment extends BaseFragment implements BackPressabl
 
                             NavigationHelper.openVideoDetailFragment(activity,
                                     activity.getSupportFragmentManager(),
-                                    service.getServiceId(), finalUrl, "", null, false);
+                                    service.getServiceId(),
+                                    ExtractorHelper.cleanYoutubeWatchUrl(finalUrl),
+                                    "", null, false);
                         } else {
                             NavigationHelper.openPlaylistFragment(
                                     activity.getSupportFragmentManager(),
@@ -239,8 +243,9 @@ public class YoutubeWebViewFragment extends BaseFragment implements BackPressabl
 
                         String finalUrl = url;
                         if (url.contains("youtube.com") || url.contains("youtu.be")) {
-                            finalUrl = url.replace("m.youtube.com", "www.youtube.com")
-                                    .replace("mobile.youtube.com", "www.youtube.com");
+                            finalUrl = ExtractorHelper.cleanYoutubeWatchUrl(
+                                    url.replace("m.youtube.com", "www.youtube.com")
+                                            .replace("mobile.youtube.com", "www.youtube.com"));
                         }
 
                         final StreamingService service = NewPipe.getServiceByUrl(finalUrl);

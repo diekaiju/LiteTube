@@ -23,6 +23,7 @@ import static org.schabi.newpipe.extractor.utils.Utils.isNullOrEmpty;
 import static org.schabi.newpipe.util.text.TextLinkifier.SET_LINK_MOVEMENT_METHOD;
 
 import android.content.Context;
+import android.net.Uri;
 import android.util.Log;
 import android.view.View;
 import android.widget.TextView;
@@ -40,6 +41,7 @@ import org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage;
 import org.schabi.newpipe.extractor.MetaInfo;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.Page;
+import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.channel.ChannelInfo;
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo;
 import org.schabi.newpipe.extractor.comments.CommentsInfo;
@@ -114,8 +116,41 @@ public final class ExtractorHelper {
     public static Single<StreamInfo> getStreamInfo(final int serviceId, final String url,
                                                    final boolean forceLoad) {
         checkServiceId(serviceId);
-        return checkCache(forceLoad, serviceId, url, InfoCache.Type.STREAM,
-                Single.fromCallable(() -> StreamInfo.getInfo(NewPipe.getService(serviceId), url)));
+        final String normalizedUrl = serviceId == ServiceList.YouTube.getServiceId()
+                ? cleanYoutubeWatchUrl(url)
+                : url;
+        return checkCache(forceLoad, serviceId, normalizedUrl, InfoCache.Type.STREAM,
+                Single.fromCallable(() ->
+                        StreamInfo.getInfo(NewPipe.getService(serviceId), normalizedUrl)));
+    }
+
+    /**
+     * Strips extra query parameters (such as {@code list=RD...}, {@code start_radio=1},
+     * {@code pp=...}) from YouTube {@code /watch} URLs so NewPipeExtractor accepts them.
+     *
+     * @param url the original stream URL
+     * @return a normalized {@code https://www.youtube.com/watch?v=...} URL if applicable
+     */
+    @NonNull
+    public static String cleanYoutubeWatchUrl(@NonNull final String url) {
+        final Uri uri = Uri.parse(url);
+        final String host = uri.getHost();
+        if (host != null && host.contains("youtube.com") && "/watch".equals(uri.getPath())) {
+            final String videoId = uri.getQueryParameter("v");
+            if (videoId != null && !videoId.isEmpty()) {
+                final Uri.Builder builder = new Uri.Builder()
+                        .scheme("https")
+                        .authority("www.youtube.com")
+                        .path("/watch")
+                        .appendQueryParameter("v", videoId);
+                final String time = uri.getQueryParameter("t");
+                if (time != null && !time.isEmpty()) {
+                    builder.appendQueryParameter("t", time);
+                }
+                return builder.build().toString();
+            }
+        }
+        return url;
     }
 
     public static Single<ChannelInfo> getChannelInfo(final int serviceId, final String url,
